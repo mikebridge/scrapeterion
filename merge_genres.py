@@ -12,24 +12,45 @@ def main(filename) -> list:
     movies: dict = {}
     with open(filename, 'rb') as f:
         for movie in json_lines.reader(f):
-            slug = movie['slug']
-            existing_movie = movies.get(slug, None)
+            movie['genre'] = as_list(movie.get('genre'))
+            movie['geo'] = as_list(movie.get('geo'))
+            # the url contains the site's media id, so it is stable across regions
+            existing_movie = movies.get(movie['url'], None)
             if existing_movie:
                 merge_with_existing(existing_movie, movie, 'genre')
                 merge_with_existing(existing_movie, movie, 'geo')
             else:
-                if 'genre' in movie and movie['genre']:
-                    movie['genre'] = [movie['genre']]
-                else:
-                    movie['genre'] = []
-                movie['geo'] = [movie['geo']]
-                movies[movie['slug']] = movie
-    return list(movies.values())
+                movies[movie['url']] = movie
+    films = list(movies.values())
+    make_slugs_unique(films)
+    return films
+
+
+def as_list(value) -> list:
+    if not value:
+        return []
+    return value if isinstance(value, list) else [value]
 
 
 def merge_with_existing(existing_movie, new_movie, key):
-    if key in new_movie and new_movie[key] not in existing_movie[key]:
-        existing_movie[key].append(new_movie[key])
+    for value in new_movie[key]:
+        if value not in existing_movie[key]:
+            existing_movie[key].append(value)
+
+
+def make_slugs_unique(films: list):
+    # different films can share a title; the app looks films up by slug
+    seen = set()
+    for film in sorted(films, key=lambda f: (f['year'], f['url'])):
+        slug = film['slug']
+        if slug in seen:
+            slug = f"{film['slug']}-{film['year']}"
+            n = 2
+            while slug in seen:
+                slug = f"{film['slug']}-{film['year']}-{n}"
+                n += 1
+            film['slug'] = slug
+        seen.add(slug)
 
 
 def as_json_lines(films: list) -> str:
